@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Authentication helper
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    function isUser(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return request.auth.token.admin == true;
+    }
+
+    // ========================================
+    // SIGNALS COLLECTION - Read-only for users
+    // ========================================
+    match /signals/{document=**} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+      allow create: if request.resource.data.timestamp == request.time;
+    }
+
+    match /signalsWithLevels/{document=**} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ========================================
+    // ACCOUNTS COLLECTION
+    // ========================================
+    match /accounts/{userId} {
+      allow read, write: if isUser(userId) || isAdmin();
+
+      // User's trades subcollection
+      match /trades/{tradeId} {
+        allow read, write: if isUser(userId) || isAdmin();
+      }
+
+      // User's notifications subcollection
+      match /notifications/{notificationId} {
+        allow read, write: if isUser(userId) || isAdmin();
+      }
+
+      // User's trade history (archived)
+      match /tradeHistory/{historyId} {
+        allow read, write: if isUser(userId) || isAdmin();
+      }
+
+      // User's settings
+      match /settings/{settingId} {
+        allow read, write: if isUser(userId) || isAdmin();
+      }
+    }
+
+    // ========================================
+    // PAPER_TRADES COLLECTION (For analytics)
+    // ========================================
+    match /paper_trades/{tradeId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+      allow create: if request.auth != null && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isUser(resource.data.userId) || isAdmin();
+    }
+
+    // ========================================
+    // USERS COLLECTION (Profile & Metadata)
+    // ========================================
+    match /users/{userId} {
+      allow read, write: if isUser(userId) || isAdmin();
+
+      // User subscription
+      match /subscription/{subId} {
+        allow read: if isUser(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+    }
+
+    // ========================================
+    // ADMIN COLLECTIONS (Admin-only access)
+    // ========================================
+    match /admin/{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    match /analytics/{document=**} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /audit_logs/{document=**} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
